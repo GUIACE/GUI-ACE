@@ -65,5 +65,3 @@ Extract the entire archive and open `benchmark1666_viewer/index.html` in your br
 - [ACE-1.3B](https://huggingface.co/GUI-ACE-Anonymous/ACE-1.3B)
 - [ACE-8B](https://huggingface.co/GUI-ACE-Anonymous/ACE-8B)
 - [ACE Dataset Assets](https://huggingface.co/datasets/GUI-ACE-Anonymous/ACE-Dataset-Assets)
-
-Paper and code: **release links pending**.
