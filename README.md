@@ -8,6 +8,7 @@
 <p align="center">
   <a href="#demos">Demos</a> ·
   <a href="#results">Results</a> ·
+  <a href="#evaluation-viewer">Evaluation Viewer</a> ·
   <a href="#resources">Resources</a>
 </p>
 
@@ -50,6 +51,14 @@ ACE-1.3B and ACE-8B achieve **92.50%** and **94.54%** joint semantic accuracy on
 
 Single-image ACE-8B also outperforms dual-image Qwen3.8-2.4T and Claude Opus 5 in overall joint semantic accuracy. Instructions reconstructed from ACE descriptions improve downstream offline GUI navigation and grounding compared with the original training instructions.
 
+## Evaluation Viewer
+
+[Download the offline evaluation viewer (ZIP, 1.86 GiB)](https://github.com/GUIACE/GUI-ACE/releases/download/evaluation-1666-v1/models1666-review.zip)
+
+Explore **21 model configurations across 1,666 actions**, including screenshots, reference annotations, predictions, and judge explanations.
+
+Extract the entire archive and open `benchmark1666_viewer/index.html` in your browser. Keep `index.html`, `data/`, and `images/` together. No server or internet connection is required after downloading.
+
 ## Resources
 
-Paper, model checkpoints, code, and the interactive evaluation viewer: **release links pending**.
+Paper, model checkpoints, and code: **release links pending**.
