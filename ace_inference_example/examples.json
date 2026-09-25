@@ -1,0 +1,92 @@
+[
+  {
+    "image": "images/click.png",
+    "input": {
+      "context": null,
+      "queries": [
+        {
+          "id": "s1",
+          "type": "screen_description",
+          "question": "Describe the current screenshot and return:\ncurrent_page: the current app, page, dialog, or panel.\naction_relevant_screen_info: visible information relevant to the action, without naming its target or purpose.\nUse context only to disambiguate the screenshot.\nAnswer in English."
+        },
+        {
+          "id": "a1",
+          "type": "action_description",
+          "question": "Given the click action at normalized x=944, y=74 in the 0-1000 top-left coordinate system, return:\naction_ui_bbox: the bbox of the complete clickable element or container containing the point.\naction_ui_target: its short visible name.\naction_purpose: its concise function or semantic meaning.\nFor a row, menu item, card, tab, or navigation item, include the whole container. Use context only to disambiguate the target.\nFor stateful controls, action_purpose must explicitly state the resulting state (for example, on or off, selected or unselected, checked or unchecked).\nAnswer in English."
+        }
+      ]
+    }
+  },
+  {
+    "image": "images/click_destination.png",
+    "input": {
+      "context": null,
+      "queries": [
+        {
+          "id": "s1",
+          "type": "screen_description",
+          "question": "Describe the current screenshot and return:\ncurrent_page: the current app, page, dialog, or panel.\naction_relevant_screen_info: visible information relevant to the action, without naming its target or purpose.\nUse context only to disambiguate the screenshot.\nAnswer in English."
+        },
+        {
+          "id": "a1",
+          "type": "action_description",
+          "question": "Given the click action at normalized x=744, y=352 in the 0-1000 top-left coordinate system, return:\naction_ui_bbox: the bbox of the complete clickable element or container containing the point.\naction_ui_target: its short visible name.\naction_purpose: its concise function or semantic meaning.\nFor a row, menu item, card, tab, or navigation item, include the whole container. Use context only to disambiguate the target.\nFor stateful controls, action_purpose must explicitly state the resulting state (for example, on or off, selected or unselected, checked or unchecked).\nAnswer in English."
+        }
+      ]
+    }
+  },
+  {
+    "image": "images/click_settings.png",
+    "input": {
+      "context": null,
+      "queries": [
+        {
+          "id": "s1",
+          "type": "screen_description",
+          "question": "Describe the current screenshot and return:\ncurrent_page: the current app, page, dialog, or panel.\naction_relevant_screen_info: visible information relevant to the action, without naming its target or purpose.\nUse context only to disambiguate the screenshot.\nAnswer in English."
+        },
+        {
+          "id": "a1",
+          "type": "action_description",
+          "question": "Given the click action at normalized x=543, y=280 in the 0-1000 top-left coordinate system, return:\naction_ui_bbox: the bbox of the complete clickable element or container containing the point.\naction_ui_target: its short visible name.\naction_purpose: its concise function or semantic meaning.\nFor a row, menu item, card, tab, or navigation item, include the whole container. Use context only to disambiguate the target.\nFor stateful controls, action_purpose must explicitly state the resulting state (for example, on or off, selected or unselected, checked or unchecked).\nAnswer in English."
+        }
+      ]
+    }
+  },
+  {
+    "image": "images/swipe.png",
+    "input": {
+      "context": null,
+      "queries": [
+        {
+          "id": "s1",
+          "type": "screen_description",
+          "question": "Describe the current screenshot and return:\ncurrent_page: the current app, page, dialog, or panel.\naction_relevant_screen_info: visible information relevant to the action, without naming its target or purpose.\nUse context only to disambiguate the screenshot.\nAnswer in English."
+        },
+        {
+          "id": "a1",
+          "type": "action_description",
+          "question": "Given a finger swipe upward from normalized (441, 695) to (465, 420) in the 0-1000 top-left coordinate system, return:\naction_ui_bbox: the bbox of the complete visible area or control affected by the gesture.\naction_ui_target: the visible area or control affected by the gesture.\naction_purpose: the finger movement and its visible function.\nDirection refers to finger movement. Use context only to disambiguate the affected area or control.\nAnswer in English."
+        }
+      ]
+    }
+  },
+  {
+    "image": "images/type.png",
+    "input": {
+      "context": null,
+      "queries": [
+        {
+          "id": "s1",
+          "type": "screen_description",
+          "question": "Describe the current screenshot and return:\ncurrent_page: the current app, page, dialog, or panel.\naction_relevant_screen_info: visible information relevant to the action, without naming its target or purpose.\nUse context only to disambiguate the screenshot.\nAnswer in English."
+        },
+        {
+          "id": "a1",
+          "type": "action_description",
+          "question": "Given the TYPE action, return:\naction_ui_bbox: the bbox of the editable field receiving the text.\naction_ui_target: its short visible name.\naction_purpose: briefly describe entering the new text shown in that field.\nIf previous-action context is available, use it to help locate the focused field; otherwise locate the field from the current screenshot. Verify the field and read its new text from the current screenshot. Do not copy text from context.\nAnswer in English."
+        }
+      ]
+    }
+  }
+]

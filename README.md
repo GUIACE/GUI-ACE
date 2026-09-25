@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://huggingface.co/GUI-ACE-Anonymous">Models &amp; Data</a> ·
+  <a href="ace_inference_example/">Inference</a> ·
   <a href="#demos">Demos</a> ·
   <a href="#results">Results</a> ·
   <a href="#evaluation-viewer">Evaluation Viewer</a> ·
@@ -72,6 +73,7 @@ Extract the entire archive and open `index.html` in your browser. Keep `index.ht
 
 ## Resources
 
+- [Inference example and setup](ace_inference_example/) — ACE-1.3B and ACE-8B, with five screenshot examples.
 - [ACE-1.3B](https://huggingface.co/GUI-ACE-Anonymous/ACE-1.3B)
 - [ACE-8B](https://huggingface.co/GUI-ACE-Anonymous/ACE-8B)
 - [ACE Dataset Assets](https://huggingface.co/datasets/GUI-ACE-Anonymous/ACE-Dataset-Assets)
