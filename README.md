@@ -10,6 +10,7 @@
   <a href="ace_inference_example/">Inference</a> ·
   <a href="#demos">Demos</a> ·
   <a href="#results">Results</a> ·
+  <a href="#ace-curator">ACE-Curator</a> ·
   <a href="#evaluation-viewer">Evaluation Viewer</a> ·
   <a href="#resources">Resources</a>
 </p>
@@ -53,6 +54,14 @@ ACE-1.3B and ACE-8B achieve **92.50%** and **94.54%** joint semantic accuracy on
 
 Single-image ACE-8B also outperforms dual-image Qwen3.8-2.4T and Claude Opus 5 in overall joint semantic accuracy. Instructions reconstructed from ACE descriptions improve downstream offline GUI navigation and grounding compared with the original training instructions.
 
+## ACE-Curator
+
+[Annotation pipeline code](ACE-curator/) for region localization, visual correction, semantic annotation, and quality control.
+
+<p align="center">
+  <img src="assets/ace-curator.png" width="100%" alt="ACE-Curator annotation pipeline with region refinement, screen and action descriptions, rule-based validation, reverse grounding, and two-pass verification.">
+</p>
+
 ## Evaluation Viewer
 
 ### Model evaluation
@@ -74,6 +83,7 @@ Extract the entire archive and open `index.html` in your browser. Keep `index.ht
 ## Resources
 
 - [Inference example and setup](ace_inference_example/) — ACE-1.3B and ACE-8B, with five screenshot examples.
+- [ACE-Curator annotation pipeline](ACE-curator/)
 - [ACE-1.3B](https://huggingface.co/GUI-ACE-Anonymous/ACE-1.3B)
 - [ACE-8B](https://huggingface.co/GUI-ACE-Anonymous/ACE-8B)
 - [ACE Dataset Assets](https://huggingface.co/datasets/GUI-ACE-Anonymous/ACE-Dataset-Assets)
