@@ -26,6 +26,8 @@
 
 ## Demos
 
+[Run the real-phone demo with KnowUScreen](KnowUScreen/) — live screen preview, action explanations, and interaction history. See its README for setup and supported-device limitations.
+
 Select a preview to open the video.
 
 <table>
@@ -86,6 +88,7 @@ Extract the entire archive and open `index.html` in your browser. Keep `index.ht
 - [Inference example and setup](ace_inference_example/) — ACE-1.3B and ACE-8B, with five screenshot examples.
 - [ACE-Curator annotation pipeline](ACE-curator/)
 - [Judge script and examples](ace_judge/)
+- [KnowUScreen real-phone demo system](KnowUScreen/)
 - [ACE-1.3B](https://huggingface.co/GUI-ACE-Anonymous/ACE-1.3B)
 - [ACE-8B](https://huggingface.co/GUI-ACE-Anonymous/ACE-8B)
 - [ACE Dataset Assets](https://huggingface.co/datasets/GUI-ACE-Anonymous/ACE-Dataset-Assets)

@@ -1,0 +1,626 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KnowUScreen Model Panel</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --bg: #101010;
+      --panel: #181818;
+      --panel2: #202020;
+      --line: #303030;
+      --text: #f4f4f4;
+      --muted: #a6a6a6;
+      --blue: #60a5fa;
+      --green: #4ade80;
+      --amber: #fbbf24;
+      --red: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; }
+    .app {
+      --history-width: 200px;
+      display: grid;
+      grid-template-columns: minmax(340px, 1.5fr) minmax(280px, 1fr) 6px var(--history-width);
+      grid-template-rows: 38px minmax(0, 1fr);
+      gap: 12px;
+      height: 100vh;
+      padding: 12px;
+      min-width: 0;
+    }
+    .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; padding-right: 2px; }
+    .topBar { grid-column: 1 / -1; grid-row: 1; }
+    .imageCol { grid-column: 1; grid-row: 2; overflow: hidden; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 0; }
+    .screenPanel { display: flex; flex-direction: column; }
+    .screenControls { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px; min-height: 43px; border-bottom: 1px solid var(--line); }
+    .overlayToggle { display: flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; cursor: pointer; }
+    .overlayToggle input { width: 14px; height: 14px; margin: 0; accent-color: var(--blue); }
+    button:disabled { opacity: .4; cursor: default; }
+    .mediaEmpty { margin: 0; color: var(--muted); font-size: 13px; text-align: center; }
+    .mainCol { grid-column: 2; grid-row: 2; overflow: auto; padding: 0; }
+    .bar { display: flex; align-items: center; gap: 8px; min-height: 36px; }
+    .languageControl { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    .languageControl select { height: 32px; padding: 0 8px; border: 1px solid #3a3a3a; border-radius: 6px; color: #fff; background: #242424; font: inherit; }
+    h1 { margin: 0 10px 0 0; font-size: 16px; font-weight: 650; white-space: nowrap; }
+    button, input {
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      background: #242424;
+      color: #fff;
+      font: inherit;
+    }
+    button { height: 34px; padding: 0 12px; cursor: pointer; }
+    button:hover { background: #303030; }
+    input { height: 32px; padding: 0 8px; min-width: 0; }
+    .status { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .panel { min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
+    .panel h2 { margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: #ddd; display: flex; justify-content: space-between; gap: 8px; }
+    label { display: grid; gap: 5px; color: var(--muted); font-size: 11px; }
+    .answers { display: grid; gap: 0; align-content: start; }
+    .inferenceTiming { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+    .inferenceTiming output { color: #f0f0f0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .inputImageWrap { padding: 8px; display: flex; flex: 1; align-items: center; justify-content: center; background: #111; min-width: 0; min-height: 0; overflow: hidden; }
+    .mediaStage { position: relative; display: block; flex: 0 0 auto; max-width: 100%; max-height: 100%; overflow: hidden; line-height: 0; }
+    .inputImageWrap img { display: block; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; background: #000; }
+    .imageOverlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+    .imageOverlay.isHidden { display: none; }
+    .bboxOverlay { fill: rgba(251, 191, 36, .12); stroke: #fbbf24; stroke-width: 7; vector-effect: non-scaling-stroke; }
+    .actionOverlay { fill: #60a5fa; fill-opacity: .85; stroke: #fff; stroke-width: 4; vector-effect: non-scaling-stroke; }
+    .actionLine { stroke: #4ade80; stroke-width: 7; vector-effect: non-scaling-stroke; }
+    .answer { border-bottom: 1px solid var(--line); padding: 16px 4px; }
+    .answer:first-child { padding-top: 10px; }
+    .answer .label { color: var(--muted); font-size: 12px; margin-bottom: 8px; overflow-wrap: anywhere; }
+    .answer .text { color: #f0f0f0; font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); display: inline-block; }
+    .resizeHandle { grid-column: 3; grid-row: 2; width: 6px; border-radius: 3px; background: #232323; cursor: col-resize; touch-action: none; align-self: stretch; border: 1px solid #2f2f2f; }
+    .resizeHandle:hover, .resizeHandle.active { background: #3a3a3a; }
+    .historyCol { grid-column: 4; grid-row: 2; padding: 0; overflow: hidden; }
+    .historyHeader { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 39px; flex: 0 0 auto; border-bottom: 1px solid var(--line); }
+    .historyHeader h2 { margin: 0; font-size: 13px; }
+    .historyHeader button { height: 26px; padding: 0 6px; font-size: 12px; }
+    .historyList { min-height: 0; overflow: auto; display: grid; gap: 8px; align-content: start; }
+    .historyItem { appearance: none; width: 100%; height: auto; min-height: 90px; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 8px; padding: 7px; border: 1px solid #303030; border-radius: 6px; background: var(--panel2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .historyItem:hover { border-color: #4b5563; }
+    .historyItem.selected { border-color: var(--blue); }
+    .historyThumb { width: 34px; height: 76px; object-fit: contain; border-radius: 3px; background: #000; }
+    .historyMeta { min-width: 0; display: grid; gap: 5px; align-content: start; }
+    .historyTiming { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .historyTitle { font-size: 12px; color: #f2f2f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .historyText { font-size: 11px; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .emptyHistory { color: var(--muted); font-size: 12px; }
+    @media (max-width: 1100px) {
+      body { overflow: auto; }
+      .app { grid-template-columns: minmax(0, 1fr) 200px; grid-template-rows: auto auto auto; height: auto; min-height: 100dvh; }
+      .imageCol { grid-column: 1 / -1; grid-row: 2; height: min(75dvh, 760px); }
+      .mainCol { grid-column: 1; grid-row: 3; overflow: visible; }
+      .historyCol { grid-column: 2; grid-row: 3; max-height: 600px; }
+      .topBar { flex-wrap: wrap; }
+      .resizeHandle { display: none; }
+    }
+    @media (max-width: 600px) {
+      .app { padding: 8px; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+      .imageCol { height: min(64dvh, 520px); gap: 6px; }
+      .historyCol { grid-column: 1; grid-row: 4; max-height: 320px; }
+      .panel h2 { padding: 10px 8px; }
+      .inputImageWrap { padding: 4px; }
+      .screenControls { padding: 6px; }
+      .bar button { font-size: 12px; padding: 0 8px; }
+      h1 { font-size: 14px; margin-right: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <div class="bar topBar">
+      <h1>Model Panel</h1>
+      <button id="describe">Describe Screen</button>
+      <button id="refresh">Health</button>
+      <button id="clear">Clear</button>
+      <label class="languageControl">Answer language
+        <select id="outputLanguage" aria-label="Answer language">
+          <option value="Chinese">Chinese</option>
+          <option value="English">English</option>
+        </select>
+      </label>
+      <span class="status"><span class="dot" id="dot"></span> <span id="status">starting</span></span>
+    </div>
+    <section class="col imageCol">
+      <div class="panel screenPanel">
+        <h2>Live Screen</h2>
+        <div class="screenControls">
+          <span class="status" id="liveStatus" role="status">Connecting</span>
+        </div>
+        <div class="inputImageWrap" id="liveWrap">
+          <p id="liveEmpty" class="mediaEmpty">Waiting for phone screen</p>
+          <div class="mediaStage" id="liveStage">
+            <img id="liveScreen" alt="Live phone screen" draggable="false" hidden />
+          </div>
+        </div>
+      </div>
+      <div class="panel screenPanel">
+        <h2>Input Snapshot</h2>
+        <div class="screenControls">
+          <span class="status" id="snapshotStatus">No record</span>
+          <label class="overlayToggle"><input id="toggleOverlay" type="checkbox" checked disabled />Annotations</label>
+        </div>
+        <div class="inputImageWrap" id="inputWrap">
+          <p id="inputEmpty" class="mediaEmpty">No input snapshot yet</p>
+          <div class="mediaStage" id="inputStage">
+            <img id="modelInputImage" alt="Original image sent to the model" draggable="false" hidden />
+            <svg id="imageOverlay" class="imageOverlay isHidden" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+              <line id="actionLine" class="actionLine" x1="0" y1="0" x2="0" y2="0" opacity="0" />
+              <circle id="actionStart" class="actionOverlay" cx="0" cy="0" r="18" opacity="0" />
+              <circle id="actionEnd" class="actionOverlay" cx="0" cy="0" r="18" opacity="0" />
+              <rect id="bboxOverlay" class="bboxOverlay" x="0" y="0" width="0" height="0" opacity="0" />
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section class="col mainCol" aria-label="Model output">
+      <div class="inferenceTiming" title="Server-timed model generation and output decoding; excludes preprocessing, network and queue wait.">
+        <span>Model inference</span>
+        <output id="inferenceTime" aria-label="Model inference time">N/A</output>
+      </div>
+      <div class="answers" id="answers"></div>
+    </section>
+    <div class="resizeHandle" id="historyResize" role="separator" aria-label="History width" aria-orientation="vertical" aria-valuemin="160" aria-valuemax="320" aria-valuenow="200" tabindex="0" title="Resize history"></div>
+    <section class="col historyCol" aria-label="History">
+      <div class="historyHeader">
+        <h2>History <span class="status" id="historyStatus">0</span></h2>
+        <button id="followLatest" type="button" disabled>Latest</button>
+      </div>
+      <div class="historyList" id="historyList"></div>
+    </section>
+  </main>
+  <script>
+    const statusEl = document.getElementById('status');
+    const dotEl = document.getElementById('dot');
+    const inputImageWrapEl = document.getElementById('inputWrap');
+    const mediaStageEl = document.getElementById('inputStage');
+    const liveWrapEl = document.getElementById('liveWrap');
+    const liveStageEl = document.getElementById('liveStage');
+    const modelInputImageEl = document.getElementById('modelInputImage');
+    const liveScreenEl = document.getElementById('liveScreen');
+    const liveEmptyEl = document.getElementById('liveEmpty');
+    const inputEmptyEl = document.getElementById('inputEmpty');
+    const liveStatusEl = document.getElementById('liveStatus');
+    const snapshotStatusEl = document.getElementById('snapshotStatus');
+    const imageOverlayEl = document.getElementById('imageOverlay');
+    const actionLineEl = document.getElementById('actionLine');
+    const actionStartEl = document.getElementById('actionStart');
+    const actionEndEl = document.getElementById('actionEnd');
+    const bboxOverlayEl = document.getElementById('bboxOverlay');
+    const toggleOverlayEl = document.getElementById('toggleOverlay');
+    const answersEl = document.getElementById('answers');
+    const inferenceTimeEl = document.getElementById('inferenceTime');
+    const outputLanguageEl = document.getElementById('outputLanguage');
+    const appEl = document.querySelector('.app');
+    const historyListEl = document.getElementById('historyList');
+    const historyStatusEl = document.getElementById('historyStatus');
+    const historyResizeEl = document.getElementById('historyResize');
+    const followLatestEl = document.getElementById('followLatest');
+    let selectedHistoryId = 0;
+    let selectedRecordKey = '';
+    let historyCache = [];
+    let historyResizeActive = false;
+    let selectionVersion = 0;
+    let historyLoading = false;
+    let clearing = false;
+    let cacheGeneration = 0;
+    let overlayVisible = true;
+    let currentImageData = null;
+    let liveHealth = null;
+    let liveRetryTimer = null;
+    let viewingHistory = false;
+
+    function stopLiveStream() {
+      clearTimeout(liveRetryTimer);
+      liveRetryTimer = null;
+      liveScreenEl.removeAttribute('src');
+      liveScreenEl.hidden = true;
+    }
+    function syncLiveStream() {
+      if (document.hidden || liveHealth === false) {
+        stopLiveStream();
+        liveStatusEl.textContent = document.hidden ? 'Paused' : 'Disconnected';
+        return;
+      }
+      if (!liveScreenEl.hasAttribute('src')) {
+        liveScreenEl.src = `/stream.mjpg?t=${Date.now()}`;
+      }
+      liveScreenEl.hidden = false;
+      liveStatusEl.textContent = liveHealth ? 'Live' : 'Connecting';
+    }
+    function updateLiveHealth(data) {
+      liveHealth = Boolean(data?.frame?.captureLive && data?.frame?.fresh);
+      syncLiveStream();
+      fitMediaStage();
+    }
+
+    function fitMediaStage() {
+      const views = [
+        { image: liveScreenEl, stage: liveStageEl, wrap: liveWrapEl, empty: liveEmptyEl, live: true },
+        { image: modelInputImageEl, stage: mediaStageEl, wrap: inputImageWrapEl, empty: inputEmptyEl, live: false },
+      ];
+      for (const { image, stage, wrap, empty, live } of views) {
+        const visible = !image.hidden && Boolean(image.naturalWidth);
+        empty.hidden = visible;
+        if (live) empty.textContent = liveHealth === false ? 'Phone disconnected. Waiting to reconnect.' : 'Waiting for phone screen';
+        const naturalWidth = visible ? image.naturalWidth : 0;
+        const naturalHeight = visible ? image.naturalHeight : 0;
+        stage.hidden = !visible;
+        if (!naturalWidth || !naturalHeight) continue;
+        const styles = getComputedStyle(wrap);
+        const availableWidth = Math.max(0, wrap.clientWidth - parseFloat(styles.paddingLeft) - parseFloat(styles.paddingRight));
+        const availableHeight = Math.max(0, wrap.clientHeight - parseFloat(styles.paddingTop) - parseFloat(styles.paddingBottom));
+        const scale = Math.min(availableWidth / naturalWidth, availableHeight / naturalHeight);
+        stage.style.width = `${naturalWidth * scale}px`;
+        stage.style.height = `${naturalHeight * scale}px`;
+      }
+    }
+
+    function setStatus(text, ok = true) {
+      statusEl.textContent = text;
+      dotEl.style.background = ok ? 'var(--green)' : 'var(--amber)';
+    }
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (ch) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+    function parseFourFields(raw) {
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch {}
+      const result = {
+        current_page: '',
+        action_relevant_screen_info: '',
+        action_ui_target: null,
+        action_purpose: '',
+      };
+      const fields = Object.keys(result);
+      function visit(value, answerType = '', answerId = '') {
+        if (!value || typeof value !== 'object') {
+          if (typeof value === 'string') {
+            if (answerType === 'screen_description' || answerId === 's1') result.current_page ||= value.trim();
+            if (answerType === 'action_description' || answerType === 'action_desc' || answerId === 'a1') result.action_purpose ||= value.trim();
+          }
+          return;
+        }
+        for (const field of fields) {
+          if (Object.prototype.hasOwnProperty.call(value, field)) {
+            result[field] = field === 'action_ui_target' && value[field] === null ? null : String(value[field] ?? '').trim();
+          }
+        }
+        if (Array.isArray(value.answers)) {
+          value.answers.forEach((answer) => {
+            if (!answer || typeof answer !== 'object') return;
+            const type = String(answer.type || '');
+            const id = String(answer.id || '');
+            visit(answer.answer, type, id);
+            visit(answer, type, id);
+          });
+        }
+      }
+      visit(parsed);
+      return parsed && (fields.some((field) => result[field] !== '' && result[field] !== null) || parsed.answers) ? result : null;
+    }
+    function bboxFromData(data) {
+      const value = data?.debug?.actionUiBbox || data?.actionUiBbox || null;
+      return Array.isArray(value) && value.length === 4 ? value.map(Number) : null;
+    }
+    function renderImageOverlay(data) {
+      toggleOverlayEl.disabled = !currentImageData;
+      const debug = data?.debug || {};
+      const size = debug.deviceSize || null;
+      const start = debug.deviceStart || null;
+      const end = debug.deviceEnd || start;
+      const hasPoints = size && start && end && Number(size.width) > 0 && Number(size.height) > 0;
+      const point = (value) => ({ x: Number(value.x) / Number(size.width) * 1000, y: Number(value.y) / Number(size.height) * 1000 });
+      if (hasPoints) {
+        const a = point(start);
+        const b = point(end);
+        actionLineEl.setAttribute('x1', a.x); actionLineEl.setAttribute('y1', a.y);
+        actionLineEl.setAttribute('x2', b.x); actionLineEl.setAttribute('y2', b.y);
+        actionLineEl.setAttribute('opacity', a.x === b.x && a.y === b.y ? '0' : '1');
+        actionStartEl.setAttribute('cx', a.x); actionStartEl.setAttribute('cy', a.y); actionStartEl.setAttribute('opacity', '1');
+        actionEndEl.setAttribute('cx', b.x); actionEndEl.setAttribute('cy', b.y); actionEndEl.setAttribute('opacity', '1');
+      } else {
+        actionLineEl.setAttribute('opacity', '0'); actionStartEl.setAttribute('opacity', '0'); actionEndEl.setAttribute('opacity', '0');
+      }
+      const bbox = bboxFromData(data);
+      if (bbox && bbox.every(Number.isFinite)) {
+        bboxOverlayEl.setAttribute('x', bbox[0]);
+        bboxOverlayEl.setAttribute('y', bbox[1]);
+        bboxOverlayEl.setAttribute('width', Math.max(0, bbox[2] - bbox[0]));
+        bboxOverlayEl.setAttribute('height', Math.max(0, bbox[3] - bbox[1]));
+        bboxOverlayEl.setAttribute('opacity', '1');
+      } else {
+        bboxOverlayEl.setAttribute('opacity', '0');
+      }
+      imageOverlayEl.classList.toggle('isHidden', !overlayVisible || !currentImageData);
+      toggleOverlayEl.checked = overlayVisible;
+    }
+    function renderAnswers(raw) {
+      const parsed = parseFourFields(raw) || {};
+        const fields = [
+          ['current_page', 'current_page'],
+          ['action_relevant_screen_info', 'action_relevant_screen_info'],
+          ['action_ui_target', 'action_ui_target'],
+          ['action_purpose', 'action_purpose'],
+        ];
+        answersEl.innerHTML = fields.map(([key, label]) => `
+          <div class="answer">
+            <div class="label">${escapeHtml(label)}</div>
+            <div class="text">${escapeHtml(parsed[key] === null ? 'null' : parsed[key] || 'No output')}</div>
+          </div>
+        `).join('');
+    }
+    function trimText(value, limit = 140) {
+      const text = String(value || '').replace(/\s+/g, ' ').trim();
+      return text.length > limit ? `${text.slice(0, limit - 1)}…` : text;
+    }
+    function responseSummary(record) {
+      const raw = record.response || record.error || '';
+      const parsed = parseFourFields(raw);
+      if (parsed) return trimText([parsed.current_page, parsed.action_ui_target, parsed.action_purpose].filter(Boolean).join(' / '), 150);
+      return record.ok === false ? 'Request failed' : 'No output';
+    }
+    function formatInferenceTime(record) {
+      const ms = record?.debug?.modelTiming?.inferenceMs;
+      return typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 ? `${(ms / 1000).toFixed(2)} s` : 'N/A';
+    }
+    function renderHistory(records) {
+      if (!records.length) {
+        historyListEl.innerHTML = '<p class="emptyHistory">No history yet</p>';
+        return;
+      }
+      historyListEl.innerHTML = records.map((record) => {
+        const thumb = record.modelInputThumb || record.modelInputImage || '';
+        const selected = Number(record.id) === Number(selectedHistoryId) ? ' selected' : '';
+        const title = `#${record.id} · ${new Date(record.ts || Date.now()).toLocaleTimeString('en-GB', {hour12: false})}`;
+        const image = thumb
+          ? `<img class="historyThumb" src="${escapeHtml(thumb)}" alt="history input image" />`
+          : '<div class="historyThumb"></div>';
+        return `
+          <button class="historyItem${selected}" type="button" data-history-id="${escapeHtml(record.id)}">
+            ${image}
+            <span class="historyMeta">
+              <span class="historyTitle">${escapeHtml(title)}</span>
+              <span class="historyTiming">Inference: ${formatInferenceTime(record)}</span>
+              <span class="historyText">${escapeHtml(responseSummary(record))}</span>
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+    async function loadHistoryRecord(record, fromHistory = true) {
+      const version = ++selectionVersion;
+      viewingHistory = fromHistory;
+      followLatestEl.disabled = !fromHistory;
+      let fullRecord = record;
+      if (!fullRecord.modelInputImage) {
+        const response = await fetch(`/api/model/history/${encodeURIComponent(fullRecord.id)}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const detail = await response.json();
+        fullRecord = detail.record;
+      }
+      if (fullRecord.modelInputImage) {
+        const image = new Image();
+        image.src = fullRecord.modelInputImage;
+        await image.decode();
+      }
+      if (version !== selectionVersion || clearing) return;
+      selectedHistoryId = Number(fullRecord.id) || 0;
+      selectedRecordKey = `${fullRecord.id}:${fullRecord.ts}`;
+      renderModelInput(fullRecord);
+      renderAnswers(fullRecord.response || '');
+      setStatus(`Record #${fullRecord.id}${fullRecord.ok === false ? ' · Request failed' : ''}`, fullRecord.ok !== false);
+      renderHistory(historyCache);
+    }
+    async function refreshHistory() {
+      if (historyLoading || clearing) return;
+      historyLoading = true;
+      const generation = cacheGeneration;
+      try {
+        const response = await fetch('/api/model/history?limit=30');
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (generation !== cacheGeneration || clearing) return;
+        historyCache = data.history || [];
+        historyStatusEl.textContent = String(historyCache.length);
+        const latest = historyCache[0];
+        if (!viewingHistory && latest && `${latest.id}:${latest.ts}` !== selectedRecordKey) {
+          await loadHistoryRecord(latest, false);
+        } else {
+          renderHistory(historyCache);
+        }
+      } finally {
+        historyLoading = false;
+      }
+    }
+    function renderModelInput(data) {
+      snapshotStatusEl.textContent = data.id ? `#${data.id}` : 'No record';
+      inferenceTimeEl.textContent = formatInferenceTime(data);
+      if (data.modelInputImage || data.image) {
+        currentImageData = data;
+        modelInputImageEl.src = data.modelInputImage || data.image;
+        modelInputImageEl.hidden = false;
+        fitMediaStage();
+        renderImageOverlay(data);
+      } else {
+        currentImageData = null;
+        modelInputImageEl.removeAttribute('src');
+        modelInputImageEl.hidden = true;
+        fitMediaStage();
+        renderImageOverlay(null);
+      }
+    }
+    async function refresh() {
+      const data = await fetch('/api/health').then(r => r.json());
+      updateLiveHealth(data);
+      if (!outputLanguageEl.disabled && ['Chinese', 'English'].includes(data.output_language)) {
+        outputLanguageEl.value = data.output_language;
+      }
+      if (!selectedHistoryId || data.status !== 'ok') setStatus(data.status, data.status === 'ok');
+      return data;
+    }
+    async function changeOutputLanguage() {
+      outputLanguageEl.disabled = true;
+      setStatus('Updating answer language', false);
+      try {
+        const response = await fetch('/api/settings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ output_language: outputLanguageEl.value }),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        outputLanguageEl.value = data.output_language;
+        setStatus(`Answer language: ${data.output_language}`);
+      } catch (err) {
+        setStatus(String(err), false);
+      } finally {
+        outputLanguageEl.disabled = false;
+        await refresh().catch(() => {});
+      }
+    }
+    outputLanguageEl.addEventListener('change', changeOutputLanguage);
+    async function describe() {
+      viewingHistory = false;
+      followLatestEl.disabled = true;
+      ++selectionVersion;
+      const button = document.getElementById('describe');
+      button.disabled = true;
+      setStatus('running screen description', false);
+      try {
+        const response = await fetch('/api/explain_latest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || `HTTP ${response.status}`);
+        await refreshHistory();
+      } catch (err) {
+        setStatus(String(err), false);
+      } finally {
+        button.disabled = false;
+      }
+    }
+    document.getElementById('refresh').addEventListener('click', () => refresh().catch((err) => setStatus(String(err), false)));
+    document.getElementById('describe').addEventListener('click', describe);
+    followLatestEl.addEventListener('click', () => {
+      viewingHistory = false;
+      followLatestEl.disabled = true;
+      ++selectionVersion;
+      refreshHistory().catch((err) => setStatus(String(err), false));
+    });
+    liveScreenEl.addEventListener('load', fitMediaStage);
+    liveScreenEl.addEventListener('error', () => {
+      stopLiveStream();
+      if (document.hidden) return;
+      liveStatusEl.textContent = 'Reconnecting';
+      liveRetryTimer = setTimeout(() => { syncLiveStream(); fitMediaStage(); }, 1500);
+    });
+    document.addEventListener('visibilitychange', () => {
+      syncLiveStream();
+      renderImageOverlay(currentImageData);
+      fitMediaStage();
+    });
+    window.addEventListener('pagehide', stopLiveStream);
+    new ResizeObserver(fitMediaStage).observe(inputImageWrapEl);
+    new ResizeObserver(fitMediaStage).observe(liveWrapEl);
+    toggleOverlayEl.addEventListener('change', () => {
+      overlayVisible = toggleOverlayEl.checked;
+      renderImageOverlay(currentImageData);
+    });
+    modelInputImageEl.addEventListener('load', () => {
+      fitMediaStage();
+      renderImageOverlay(currentImageData);
+    });
+    window.addEventListener('resize', () => {
+      fitMediaStage();
+      renderImageOverlay(currentImageData);
+    });
+    document.getElementById('clear').addEventListener('click', async () => {
+      if (clearing) return;
+      clearing = true;
+      ++cacheGeneration;
+      ++selectionVersion;
+      setStatus('clearing', false);
+      try {
+        const response = await fetch('/api/model/clear', { method: 'POST' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      } catch (err) {
+        clearing = false;
+        setStatus(`clear error: ${err}`, false);
+        return;
+      }
+      renderAnswers('');
+      renderModelInput({});
+      viewingHistory = false;
+      followLatestEl.disabled = true;
+      selectedHistoryId = 0;
+      selectedRecordKey = '';
+      historyCache = [];
+      clearing = false;
+      historyStatusEl.textContent = '0';
+      renderHistory([]);
+      setStatus('cleared');
+    });
+    historyListEl.addEventListener('click', (event) => {
+      const item = event.target.closest('.historyItem');
+      if (!item) return;
+      const id = Number(item.dataset.historyId);
+      const record = historyCache.find((entry) => Number(entry.id) === id);
+      if (record) {
+        loadHistoryRecord(record).catch((err) => setStatus(String(err), false));
+      }
+    });
+    function setHistoryWidth(value) {
+      const width = Math.max(160, Math.min(320, value));
+      appEl.style.setProperty('--history-width', `${width}px`);
+      historyResizeEl.setAttribute('aria-valuenow', String(width));
+      try { localStorage.setItem('knowuscreenCompactHistoryWidth', String(width)); } catch {}
+    }
+    try {
+      const savedHistoryWidth = Number(localStorage.getItem('knowuscreenCompactHistoryWidth'));
+      if (Number.isFinite(savedHistoryWidth) && savedHistoryWidth > 0) setHistoryWidth(savedHistoryWidth);
+    } catch {}
+    historyResizeEl.addEventListener('pointerdown', (event) => {
+      historyResizeActive = true;
+      historyResizeEl.classList.add('active');
+      historyResizeEl.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    window.addEventListener('pointermove', (event) => {
+      if (!historyResizeActive) return;
+      const appRight = appEl.getBoundingClientRect().right;
+      setHistoryWidth(appRight - event.clientX - 12);
+    });
+    window.addEventListener('pointerup', () => {
+      if (!historyResizeActive) return;
+      historyResizeActive = false;
+      historyResizeEl.classList.remove('active');
+    });
+    historyResizeEl.addEventListener('pointercancel', () => {
+      historyResizeActive = false;
+      historyResizeEl.classList.remove('active');
+    });
+    historyResizeEl.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      setHistoryWidth(Number(historyResizeEl.getAttribute('aria-valuenow')) + (event.key === 'ArrowLeft' ? 20 : -20));
+    });
+    renderAnswers('');
+    refresh().catch((err) => { updateLiveHealth(null); setStatus(String(err), false); });
+    refreshHistory().catch(() => {});
+    window.setInterval(() => refresh().catch(() => updateLiveHealth(null)), 2000);
+    window.setInterval(() => refreshHistory().catch(() => {}), 1000);
+  </script>
+</body>
+</html>
