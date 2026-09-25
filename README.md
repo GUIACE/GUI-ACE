@@ -13,6 +13,12 @@
 
 **ACE-1.3B and ACE-8B** explain which UI element receives an action and what the action does, using a single screenshot, action parameters, and available previous-step textual context. These descriptions support GUI-agent training data construction and user behavior analysis.
 
+<p align="center">
+  <img src="assets/overview.png" width="100%" alt="ACE converts a screenshot, action parameters, and previous-step text into structured action descriptions for training data construction and user behavior analysis.">
+</p>
+
+*GUI action explanation with ACE. UI and downstream examples are illustrative.*
+
 ## Demos
 
 Select a preview to open the video.
