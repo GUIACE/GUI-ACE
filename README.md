@@ -28,7 +28,7 @@
 
 [Run the real-phone demo with KnowUScreen](KnowUScreen/) — live screen preview, action explanations, and interaction history. See its README for setup and supported-device limitations.
 
-Select a preview to open the video.
+Both videos demonstrate ACE-1.3B running on an NVIDIA GeForce RTX 4070 GPU. Select a preview to open the video.
 
 <table>
   <tr>
