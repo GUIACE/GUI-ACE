@@ -1,0 +1,49 @@
+<h1 align="center">GUI-ACE</h1>
+<h3 align="center">Action-Conditioned Explanation of GUI Interactions</h3>
+
+<p align="center">
+  Turn recorded GUI actions into semantic descriptions with a single screenshot.
+</p>
+
+<p align="center">
+  <a href="#demos">Demos</a> ·
+  <a href="#results">Results</a> ·
+  <a href="#resources">Resources</a>
+</p>
+
+**ACE-1.3B and ACE-8B** explain which UI element receives an action and what the action does, using a single screenshot, action parameters, and available previous-step textual context. These descriptions support GUI-agent training data construction and user behavior analysis.
+
+## Demos
+
+Select a preview to open the video.
+
+<table>
+  <tr>
+    <th width="50%">Calendar</th>
+    <th width="50%">Meituan</th>
+  </tr>
+  <tr>
+    <td><a href="assets/calendar-demo.mp4"><img src="assets/calendar-demo.jpg" width="100%" alt="Calendar action explanations."></a></td>
+    <td><a href="assets/meituan-demo.mp4"><img src="assets/meituan-demo.jpg" width="100%" alt="Meituan action explanations."></a></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="assets/calendar-demo.mp4">Watch demo</a> · 1 min 23 sec</td>
+    <td align="center"><a href="assets/meituan-demo.mp4">Watch demo</a> · 1 min 35 sec</td>
+  </tr>
+</table>
+
+## Results
+
+ACE-1.3B and ACE-8B achieve **92.50%** and **94.54%** joint semantic accuracy on 1,666 actions with human-verified reference annotations.
+
+<p align="center">
+  <img src="assets/main-results.png" width="100%" alt="Single-image joint semantic accuracy across ACE and the evaluated baselines.">
+</p>
+
+*All models above use one screenshot without external region boxes. Point includes clicks and long presses.*
+
+Single-image ACE-8B also outperforms dual-image Qwen3.8-2.4T and Claude Opus 5 in overall joint semantic accuracy. Instructions reconstructed from ACE descriptions improve downstream offline GUI navigation and grounding compared with the original training instructions.
+
+## Resources
+
+Paper, model checkpoints, code, and the interactive evaluation viewer: **release links pending**.
