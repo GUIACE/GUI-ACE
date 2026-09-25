@@ -54,11 +54,21 @@ Single-image ACE-8B also outperforms dual-image Qwen3.8-2.4T and Claude Opus 5 i
 
 ## Evaluation Viewer
 
+### Model evaluation
+
 [Download the offline evaluation viewer (ZIP, 1.86 GiB)](https://github.com/GUIACE/GUI-ACE/releases/download/evaluation-1666-v1/models1666-review.zip)
 
 Explore **21 model configurations across 1,666 actions**, including screenshots, reference annotations, predictions, and judge explanations.
 
 Extract the entire archive and open `benchmark1666_viewer/index.html` in your browser. Keep `index.html`, `data/`, and `images/` together. No server or internet connection is required after downloading.
+
+### Human and automated judge comparison
+
+[Download the judge comparison viewer (ZIP, 133 MiB)](https://github.com/GUIACE/GUI-ACE/releases/download/judge-audit100-v1/audit100-review.zip)
+
+Compare audit baseline labels and automated judgments for **100 scenes and 300 model responses**, alongside screenshots, reference answers, predictions, and judge explanations. The viewer includes the description of how its Human Judge baseline labels were obtained.
+
+Extract the entire archive and open `index.html` in your browser. Keep `index.html` and `images/` together. No server or internet connection is required after downloading.
 
 ## Resources
 
