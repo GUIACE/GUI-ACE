@@ -104,6 +104,6 @@ Extract the entire archive and open `index.html` in your browser. Both viewers w
   title  = {{GUI-TELL}: Explaining Actions from {GUI} Interaction Logs},
   author = {Zhang, Weiming and Yang, Haocheng and Xiao, Disheng and Jin, Haiming and Zhang, Kai and Wang, Yuling and Ying, Kai},
   year   = {2026},
-  url    = {https://github.com/GUIACE/GUI-ACE/blob/main/paper/GUI-TELL.pdf}
+  url    = {https://github.com/GUIACE/GUI-TELL/blob/main/paper/GUI-TELL.pdf}
 }
 ```
