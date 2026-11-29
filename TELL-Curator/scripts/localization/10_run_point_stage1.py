@@ -16,9 +16,9 @@ from typing import Any
 import requests
 from PIL import Image, ImageDraw
 ENDPOINT = os.getenv('TEACHER_API_BASE_URL', '').rstrip('/') + '/chat/completions'
-DEFAULT_MODEL = 'qwen3.5-flash'
-IMPLEMENTATION_PROMPT_ID = 'ACE-curator-localize'
-PROMPT_VERSION = 'ACE-curator-point-localize'
+DEFAULT_MODEL = os.environ['ANNOTATION_MODEL']
+IMPLEMENTATION_PROMPT_ID = 'TELL-Curator-localize'
+PROMPT_VERSION = 'TELL-Curator-point-localize'
 RECEIVER_LEVELS = {'independent_child', 'same_action_parent', 'ordinary_control', 'foreground_control', 'blocking_backdrop', 'underlying_page'}
 POINT_LAYERS = {'single_layer', 'foreground', 'background_behind_foreground', 'background_beside_nonblocking_foreground'}
 SYSTEM_PROMPT = 'You are a strict mobile GUI action-receiver annotator. Identify the direct receiver at the exact marked point, not a nearby salient element. Return only the requested JSON object. Do not infer action purpose or future result.'

@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def main():
-    parser = argparse.ArgumentParser(prog='ACE-curator')
+    parser = argparse.ArgumentParser(prog='TELL-Curator')
     parser.add_argument('--input', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--points-model', type=Path, required=True)
@@ -20,6 +20,9 @@ def main():
         parser.error('--input must be an existing JSONL file')
     if not os.getenv('TEACHER_API_BASE_URL') or not os.getenv('TEACHER_API_KEY'):
         parser.error('Set TEACHER_API_BASE_URL and TEACHER_API_KEY')
+    for key in ('ANNOTATION_MODEL', 'VERIFIER_MODEL', 'GROUNDING_MODEL_NAME', 'GROUNDING_MODEL_REVISION', 'GROUNDING_IMAGE_PROCESSOR_CLASS'):
+        if not os.getenv(key):
+            parser.error(f'Set {key}')
     root = Path(__file__).resolve().parent
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -99,7 +102,7 @@ def main():
         prediction = f'grounding/predictions{shard:03d}.jsonl'
         predictions += ['--prediction-jsonl', path(prediction)]
         if has_rows(manifest):
-            processes.append(run('reverse_grounding/02_run_points_gui_grounder.py', '--model', args.points_model,
+            processes.append(run('reverse_grounding/02_run_grounder.py', '--model', args.points_model,
                 '--manifest', path(manifest), '--output-jsonl', path(prediction), '--device', 'cuda', '--resume', background=True, gpu=shard))
         else:
             empty(prediction)

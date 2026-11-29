@@ -29,7 +29,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel
 from PIL import Image, ImageChops, ImageStat
 
-from ace_prompt_protocol import OUTPUT_LANGUAGE, PROMPT_VERSION, action_question, answer_instruction, build_queries, screen_question
+from tell_prompt_protocol import OUTPUT_LANGUAGE, PROMPT_VERSION, action_question, answer_instruction, build_queries, screen_question
 
 
 ROOT = Path(__file__).resolve().parent
@@ -41,7 +41,7 @@ ADB = os.environ.get("ADB", "adb")
 SCRCPY = os.environ.get("SCRCPY", "scrcpy")
 FFMPEG = os.environ.get("FFMPEG", "ffmpeg")
 ADB_SERIAL = os.environ.get("ADB_SERIAL", "").strip()
-ACE_GENERATE_URL = os.environ.get("ACE_GENERATE_URL", "http://127.0.0.1:8012/generate")
+TELL_GENERATE_URL = os.environ.get("TELL_GENERATE_URL", "http://127.0.0.1:8012/generate")
 
 FRAME_FPS = float(os.environ.get("PHONE_BRIDGE_FRAME_FPS", "60"))
 CAPTURE_BACKEND = "scrcpy_raw"
@@ -1009,7 +1009,7 @@ class BridgeState:
         current = self.current_app_context(foreground)
         previous_screen: str | None = None
         previous_action: str | None = None
-        if isinstance(self.last_context, dict):
+        if isinstance(self.last_context, dict) and self.last_context.get("current_app") == current["current_app"]:
             previous_screen = self.last_context.get("previous_screen")
             previous_action = self.last_context.get("previous_action")
         return {
@@ -1190,8 +1190,9 @@ class BridgeState:
         include_action_query: bool = True,
         foreground: dict[str, Any] | None = None,
         fixed_action_description: str | None = None,
+        context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        context = self.prompt_context(foreground)
+        context = dict(context) if context is not None else self.prompt_context(foreground)
         self.last_context = context
         # Screen-only and locally explained system gestures have no model
         # action query. Normal actions use the exact two-query training form.
@@ -1521,7 +1522,7 @@ class BridgeState:
         if model_input is not None:
             request_debug["modelInput"] = model_input
         response = requests.post(
-            ACE_GENERATE_URL,
+            TELL_GENERATE_URL,
             json={
                 "image": image_data_url or frame.data_url,
                 "input": model_input,
@@ -1874,6 +1875,9 @@ class BridgeState:
         started_read_at_ms: float | None = None,
         ended_read_at_ms: float | None = None,
         end_hold_ms: int = -1,
+        start_foreground: dict[str, Any] | None = None,
+        start_context: dict[str, Any] | None = None,
+        start_context_language: str | None = None,
     ) -> dict[str, Any]:
         timestamp_fallback: dict[str, Any] | None = None
         # Frame arrival timestamps and touch read timestamps are both created
@@ -1899,7 +1903,8 @@ class BridgeState:
             timestamp_source = "server-monotonic-now-ms"
         duration_ms = max(0, int(round(ended_at_ms - started_at_ms)))
         kind = self.classify_action(start, end, duration_ms)
-        foreground = self.foreground_app()
+        foreground = dict(start_foreground) if start_foreground is not None else self.foreground_app()
+        context = dict(start_context) if start_context is not None else self.prompt_context(foreground)
         if self._is_keyboard_typing_active(start, end):
             return self.add_keyboard_suppressed_touch_action(
                 kind,
@@ -1922,7 +1927,7 @@ class BridgeState:
         # Always select the model image against Frame.captured_at_ms, which
         # uses the same bridge clock as startedReadAtMs/endedReadAtMs.
         sync_started_at_ms = started_read_at_ms or started_at_ms
-        start_frame = self.frames.before(sync_started_at_ms) or self.frames.latest()
+        start_frame = start_frame or self.frames.before(sync_started_at_ms) or self.frames.latest()
         if timestamp_source == "android-getevent-device-ms" and started_read_at_ms is not None:
             started_at_ms = started_read_at_ms
             ended_at_ms = ended_read_at_ms or ended_at_ms
@@ -1953,6 +1958,8 @@ class BridgeState:
                 "changed": None,
                 "sentToModel": False,
                 "foreground": foreground,
+                "preActionContext": context,
+                "preActionContextLanguage": start_context_language or self.output_language,
                 "error": "" if start_frame or not TOUCH_AUTO_ANALYZE else "No buffered pre-action frame yet",
                 "completedAtMs": now_ms() if TOUCH_AUTO_ANALYZE and not start_frame else None,
             }
@@ -1991,7 +1998,6 @@ class BridgeState:
             max_captured_at_ms=ended_at_ms + window_ms,
             timeout_sec=POST_ACTION_DELAY_SEC,
         )
-        foreground = self.foreground_app(force=True)
         with self.touch_condition:
             record = next((item for item in self.touch_actions if int(item.get("id", 0)) == record_id), None)
             if not record:
@@ -2001,7 +2007,6 @@ class BridgeState:
             record["diffScore"] = change_gate.get("diffScore")
             record["postFrame"] = change_gate.get("postFrame")
             record["sentToModel"] = bool(changed_frame)
-            record["foreground"] = foreground
             if changed_frame:
                 record["state"] = "queued"
                 record["queuedAtMs"] = now_ms()
@@ -2068,6 +2073,8 @@ class BridgeState:
                     },
                     change_debug=record.get("changeGate") if isinstance(record.get("changeGate"), dict) else None,
                     foreground=record.get("foreground") if isinstance(record.get("foreground"), dict) else None,
+                    context=record.get("preActionContext") if isinstance(record.get("preActionContext"), dict) else None,
+                    context_language=record.get("preActionContextLanguage"),
                 )
                 with self.touch_condition:
                     record.update({
@@ -2106,6 +2113,8 @@ class BridgeState:
         timestamp_debug: dict[str, Any] | None = None,
         change_debug: dict[str, Any] | None = None,
         foreground: dict[str, Any] | None = None,
+        context: dict[str, Any] | None = None,
+        context_language: str | None = None,
     ) -> dict[str, Any]:
         frame = selected_frame or self.frames.before(action_req.before_ts_ms) or self.frames.latest()
         if not frame:
@@ -2114,12 +2123,19 @@ class BridgeState:
         sx, sy = self.map_point(action_req.start)
         ex, ey = self.map_point(action_req.end)
         foreground_info = dict(foreground) if foreground else self.foreground_app(force=True)
+        if context is not None and context_language is not None and context_language != self.output_language:
+            context = {
+                **self.current_app_context(foreground_info),
+                "previous_screen": None,
+                "previous_action": None,
+            }
         fixed_action_desc = self.fixed_system_gesture_action_desc(action_req)
         prompt_payload = self.build_prompt_payload(
             action_req,
             include_action_query=fixed_action_desc is None,
             foreground=foreground_info,
             fixed_action_description=fixed_action_desc,
+            context=context,
         )
         prompt = self.build_prompt_text(prompt_payload)
         # Store the same raw image sent to the VLM. The browser draws the
@@ -2307,6 +2323,9 @@ class PhoneTouchListener:
         primary_slot: int | None = None
         start_point: Point | None = None
         start_frame: Frame | None = None
+        start_foreground: dict[str, Any] | None = None
+        start_context: dict[str, Any] | None = None
+        start_context_language: str | None = None
         last_point: Point | None = None
         started_at_ms = 0.0
         started_read_at_ms = 0.0
@@ -2381,10 +2400,10 @@ class PhoneTouchListener:
                     last_move_at_ms = event_time_ms
                     start_timestamp_source = event_timestamp_source
                     self.state.mark_type_session_external_touch(start_point, started_read_at_ms)
-                    if start_timestamp_source == "android-getevent-device-ms":
-                        start_frame = self.state.frames.before_device(started_at_ms)
-                    else:
-                        start_frame = self.state.frames.before(started_at_ms) or self.state.frames.latest()
+                    start_frame = self.state.frames.before(started_read_at_ms) or self.state.frames.latest()
+                    start_foreground = self.state.foreground_app(force=True)
+                    start_context = self.state.prompt_context(start_foreground)
+                    start_context_language = self.state.output_language
                 elif start_point is not None:
                     point_by_slot = {slot: point for slot, point in points}
                     previous_point = last_point
@@ -2408,10 +2427,16 @@ class PhoneTouchListener:
                                 started_read_at_ms=started_read_at_ms,
                                 ended_read_at_ms=event_read_at_ms,
                                 end_hold_ms=end_hold_ms,
+                                start_foreground=start_foreground,
+                                start_context=start_context,
+                                start_context_language=start_context_language,
                             )
                         primary_slot = None
                         start_point = None
                         start_frame = None
+                        start_foreground = None
+                        start_context = None
+                        start_context_language = None
                         last_point = None
                         started_at_ms = 0.0
                         started_read_at_ms = 0.0
@@ -2515,7 +2540,7 @@ def health() -> dict[str, Any]:
             "actions": len(state.touch_actions),
             "latest": state.recent_touch_actions(1)[0] if state.recent_touch_actions(1) else None,
         },
-        "ace_generate_url": ACE_GENERATE_URL,
+        "tell_generate_url": TELL_GENERATE_URL,
         "change_detection": {
             "diff_threshold": DIFF_THRESHOLD,
             "effective_diff_threshold": max(DIFF_THRESHOLD, DIFF_NOISE_FLOOR),

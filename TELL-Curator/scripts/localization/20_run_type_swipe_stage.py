@@ -16,6 +16,7 @@ def resolve_profile_api_key():
 import argparse
 import base64
 import json
+import math
 import mimetypes
 import re
 import threading
@@ -28,8 +29,8 @@ from typing import Any
 import requests
 from PIL import Image, ImageDraw
 SYSTEM_PROMPT = 'You are a strict mobile GUI interaction-region bbox annotator.\nUse the screenshots and supplied action evidence exactly as instructed. Return only the requested\nJSON object. Do not produce action semantics, explanations, Markdown, or text outside JSON.'
-FINAL_STAGE1_PROMPT_VERSION = 'ACE-curator-localize'
-FINAL_STAGE2_PROMPT_VERSION = 'ACE-curator-correct'
+FINAL_STAGE1_PROMPT_VERSION = 'TELL-Curator-localize'
+FINAL_STAGE2_PROMPT_VERSION = 'TELL-Curator-correct'
 TYPE_ROLES = {'typed_text_core', 'focused_field_inner', 'complete_editable_region', 'wrong_field', 'unknown'}
 SWIPE_ROLES = {'gesture_seed', 'content_patch', 'complete_scroll_container', 'wrong_container', 'unknown'}
 CONTAINER_TYPES = {'vertical_scroll_view', 'horizontal_scroll_view', 'picker_or_carousel', 'slider_or_scrubber', 'map_or_canvas', 'other_scroll_surface', 'unknown'}
@@ -44,7 +45,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument('--stage', choices=('locate', 'review'), required=True)
     parser.add_argument('--anchor-jsonl', action='append', type=Path, default=[], help='Stage-1 outputs in priority order. Required for --stage review.')
     parser.add_argument('--action', action='append', choices=('type', 'scroll'), default=[])
-    parser.add_argument('--model', default='qwen3.5-flash')
+    parser.add_argument('--model', default=os.environ['ANNOTATION_MODEL'])
     parser.add_argument('--workers', type=int, default=12)
     parser.add_argument('--timeout', type=int, default=180)
     parser.add_argument('--retries', type=int, default=4)
@@ -88,8 +89,13 @@ def canonical_action(row: dict[str, Any]) -> dict[str, Any]:
         action['kind'] = 'type'
     return action
 
-def clamp_1000(value: Any) -> int:
-    return max(0, min(1000, int(round(float(value)))))
+def coordinate_1000(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError('coordinate must be numeric')
+    number = float(value)
+    if not math.isfinite(number) or not 0 <= number <= 1000:
+        raise ValueError('coordinate must be finite and within 0-1000')
+    return int(round(number))
 
 def normalized_point(value: Any) -> list[int] | None:
     if isinstance(value, dict):
@@ -97,7 +103,7 @@ def normalized_point(value: Any) -> list[int] | None:
     if not isinstance(value, (list, tuple)) or len(value) != 2:
         return None
     try:
-        return [clamp_1000(value[0]), clamp_1000(value[1])]
+        return [coordinate_1000(value[0]), coordinate_1000(value[1])]
     except (TypeError, ValueError, OverflowError):
         return None
 
@@ -105,7 +111,7 @@ def normalized_bbox(value: Any) -> list[int] | None:
     if not isinstance(value, (list, tuple)) or len(value) != 4:
         return None
     try:
-        bbox = [clamp_1000(item) for item in value]
+        bbox = [coordinate_1000(item) for item in value]
     except (TypeError, ValueError, OverflowError):
         return None
     if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
@@ -114,9 +120,6 @@ def normalized_bbox(value: Any) -> list[int] | None:
 
 def contains(bbox: list[int], point: list[int]) -> bool:
     return bbox[0] <= point[0] <= bbox[2] and bbox[1] <= point[1] <= bbox[3]
-
-def area(bbox: list[int]) -> int:
-    return max(0, bbox[2] - bbox[0]) * max(0, bbox[3] - bbox[1])
 
 def compact_context(row: dict[str, Any]) -> dict[str, Any]:
     input_payload = row.get('input') if isinstance(row.get('input'), dict) else {}
@@ -159,11 +162,17 @@ def image_data_url(path: Path, anchor: list[int] | None=None) -> str:
     return 'data:image/png;base64,' + encoded
 
 def direction(action: dict[str, Any]) -> str:
-    start = normalized_point(action.get('start'))
-    end = normalized_point(action.get('end'))
-    if start is None or end is None:
+    start = action.get('start')
+    end = action.get('end')
+    if normalized_point(start) is None or normalized_point(end) is None:
         return 'unknown'
-    dx, dy = (end[0] - start[0], end[1] - start[1])
+    if isinstance(start, dict):
+        start = [start['x'], start['y']]
+    if isinstance(end, dict):
+        end = [end['x'], end['y']]
+    dx, dy = (float(end[0]) - float(start[0]), float(end[1]) - float(start[1]))
+    if dx == 0 and dy == 0:
+        return 'unknown'
     if abs(dx) > 1.4 * abs(dy):
         return 'rightward' if dx > 0 else 'leftward'
     return 'downward' if dy > 0 else 'upward'
@@ -187,7 +196,7 @@ def final_swipe_prompt(row: dict[str, Any], action: dict[str, Any], stage: str, 
     else:
         task = 'Stage 2: independently audit and repair the untrusted Stage-1 candidate for this gesture.'
         image_rule = f'Image 1 is unmarked. Image 2 shows the untrusted blue Stage-1 candidate {anchor}. The candidate may be correct, too local, too broad, on the wrong container, or otherwise wrong.'
-    return f'{task}\n\n{image_rule}\nPhysical finger gesture in normalized 0-1000 coordinates:\nstart={start}, end={end}, direction={direction(action)}.\n\nWeak context for page identity only; ignore it when it conflicts with the screenshot:\n{json.dumps(compact_context(row), ensure_ascii=False, indent=2)}\n\nRules:\n- A clear bbox must contain the finger start. When start and end remain on one continuous content surface with no fixed boundary between them, it must contain both.\n- Never relocate the gesture to a direction-matching control elsewhere. Infer the receiver from the start, path, direction, visible structure, and clipping boundaries.\n- Return the innermost complete receiving viewport/control, not a small content patch, individual card, text line, image scene edge, or unnecessarily broad parent page.\n- receiver_scope meanings: full_content_viewport=main page/feed/list/launcher pager between fixed chrome; local_scroll_view=nested list/grid/calendar/panel; local_horizontal_strip=one carousel/share/icon/option/chart strip; picker_column=one wheel/value column; continuous_control=slider/scrubber/map/canvas.\n- A home-screen page swipe is full_content_viewport. A picker uses only its affected column. A carousel/share row uses only that strip. Exclude fixed bars, headers, navigation, dialog actions, and nonmoving siblings.\n- Stage 2 must trust the unmarked screenshot over the blue candidate. It may keep, expand, shrink, or completely replace the candidate.\n- candidate_role must be complete_scroll_container for a clear result.\n- Use an all-unknown ambiguous result with bbox=null only when no receiver is visually supportable.\n\nReturn exactly JSON:\n{{"status":"clear|ambiguous","container_type":"vertical_scroll_view|horizontal_scroll_view|picker_or_carousel|slider_or_scrubber|map_or_canvas|other_scroll_surface|unknown","receiver_scope":"full_content_viewport|local_scroll_view|local_horizontal_strip|picker_column|continuous_control|unknown","candidate_role":"complete_scroll_container|unknown","bbox":[x1,y1,x2,y2]|null}}'
+    return f'{task}\n\n{image_rule}\nPhysical finger gesture in normalized 0-1000 coordinates:\nstart={start}, end={end}, direction={direction(action)}.\n\nWeak context for page identity only; ignore it when it conflicts with the screenshot:\n{json.dumps(compact_context(row), ensure_ascii=False, indent=2)}\n\nRules:\n- A clear bbox must contain the finger start. When start and end remain on one continuous content surface with no fixed boundary between them, it must contain both.\n- Never relocate the gesture to a direction-matching control elsewhere. Infer the receiver from the start, path, direction, visible structure, and clipping boundaries.\n- Return the innermost complete receiving viewport/control, not a small content patch, individual card, text line, image scene edge, or unnecessarily broad parent page.\n- receiver_scope meanings: full_content_viewport=main page/feed/list/launcher pager between fixed chrome; local_scroll_view=nested list/grid/calendar/panel; local_horizontal_strip=one carousel/share/icon/option/chart strip; picker_column=one wheel/value column; continuous_control=slider/scrubber/map/canvas.\n- A home-screen page swipe is full_content_viewport. A picker uses only its affected column. A carousel/share row uses only that strip. Exclude fixed bars, headers, navigation, dialog actions, and nonmoving siblings.\n- Stage 2 must trust the unmarked screenshot over the blue candidate. It may keep, expand, shrink, or completely replace the candidate.\n- candidate_role must be complete_scroll_container for a clear result.\n- Use an all-unknown ambiguous result with bbox=null only when no receiver is visually supportable.\n- confidence must be a finite number from 0 to 1 assessing the receiver identity and boundaries. low_confidence must be a JSON boolean, true when evidence is explicitly uncertain. A clear result may still have low confidence.\n\nReturn exactly JSON:\n{{"status":"clear|ambiguous","container_type":"vertical_scroll_view|horizontal_scroll_view|picker_or_carousel|slider_or_scrubber|map_or_canvas|other_scroll_surface|unknown","receiver_scope":"full_content_viewport|local_scroll_view|local_horizontal_strip|picker_column|continuous_control|unknown","candidate_role":"complete_scroll_container|unknown","bbox":[x1,y1,x2,y2]|null,"confidence":0.0,"low_confidence":false}}'
 
 def strip_json_fence(text: str) -> str:
     text = str(text or '').strip()
@@ -220,6 +229,14 @@ def parse_and_validate(raw: str, action: dict[str, Any]) -> tuple[list[int] | No
             raise ValueError('receiver_scope is missing or invalid')
         metadata['container_type'] = container_type
         metadata['receiver_scope'] = receiver_scope
+        confidence = parsed.get('confidence')
+        if isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not 0 <= confidence <= 1 or not math.isfinite(confidence):
+            raise ValueError('confidence must be a finite number between 0 and 1')
+        low_confidence = parsed.get('low_confidence')
+        if not isinstance(low_confidence, bool):
+            raise ValueError('low_confidence must be a JSON boolean')
+        metadata['confidence'] = float(confidence)
+        metadata['low_confidence'] = low_confidence
     if status == 'ambiguous':
         if parsed.get('bbox') is not None or role != 'unknown':
             raise ValueError('ambiguous output must use unknown role and bbox=null')
@@ -240,8 +257,6 @@ def parse_and_validate(raw: str, action: dict[str, Any]) -> tuple[list[int] | No
             raise ValueError('scroll action has no normalized start')
         if not contains(bbox, start):
             raise ValueError(f'swipe bbox {bbox} does not contain gesture start {start}')
-        if metadata.get('receiver_scope') == 'full_content_viewport' and area(bbox) < 650000:
-            raise ValueError('full_content_viewport bbox is implausibly local or small')
         if metadata.get('receiver_scope') == 'picker_column' and metadata.get('container_type') != 'picker_or_carousel':
             raise ValueError('picker_column must use picker_or_carousel container_type')
     return (bbox, metadata)
@@ -310,8 +325,8 @@ def request_one(row: dict[str, Any], *, args: argparse.Namespace, profile: Any, 
 
 def main() -> None:
     args = parse_args()
-    if args.model != 'qwen3.5-flash':
-        raise SystemExit('--final-pipeline requires --model qwen3.5-flash')
+    if args.model != os.environ['ANNOTATION_MODEL']:
+        raise SystemExit('--final-pipeline requires the configured ANNOTATION_MODEL')
     if args.stage == 'review' and (not args.anchor_jsonl):
         raise SystemExit('--stage review requires at least one --anchor-jsonl')
     rows = load_jsonl(args.input_jsonl)
@@ -348,7 +363,7 @@ def main() -> None:
     statuses = Counter((str(row.get('annotation_status') or 'unknown') for row in records))
     actions = Counter((str(row.get('action_kind') or 'unknown') for row in records))
     prompt_policies = Counter((str(row.get('prompt_policy') or 'unknown') for row in records))
-    report = {'status': 'pass' if len(records) == len(rows) and (not failures) else 'incomplete', 'stage': args.stage, 'model': args.model, 'pipeline': 'ACE-curator', 'prompt_version': FINAL_STAGE1_PROMPT_VERSION if args.stage == 'locate' else FINAL_STAGE2_PROMPT_VERSION, 'input_rows': len(rows), 'completed': len(records), 'failed_this_run': len(failures), 'anchor_rows': len(anchor_index), 'statuses': dict(statuses), 'actions': dict(actions), 'prompt_policies': dict(prompt_policies), 'failures': failures}
+    report = {'status': 'pass' if len(records) == len(rows) and (not failures) else 'incomplete', 'stage': args.stage, 'model': args.model, 'pipeline': 'TELL-Curator', 'prompt_version': FINAL_STAGE1_PROMPT_VERSION if args.stage == 'locate' else FINAL_STAGE2_PROMPT_VERSION, 'input_rows': len(rows), 'completed': len(records), 'failed_this_run': len(failures), 'anchor_rows': len(anchor_index), 'statuses': dict(statuses), 'actions': dict(actions), 'prompt_policies': dict(prompt_policies), 'failures': failures}
     args.report_json.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(report, ensure_ascii=False, indent=2))
 if __name__ == '__main__':

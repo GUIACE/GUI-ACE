@@ -17,10 +17,10 @@ import requests
 from PIL import Image, ImageDraw, ImageFile
 from swipe_direction import NORMALIZATION_VERSION, normalize_swipe_action, normalize_swipe_purpose
 ImageFile.LOAD_TRUNCATED_IMAGES = True
-DEFAULT_MODEL = 'qwen3.5-flash'
+DEFAULT_MODEL = os.environ['ANNOTATION_MODEL']
 ENDPOINT = os.getenv('TEACHER_API_BASE_URL', '').rstrip('/') + '/chat/completions'
 OUTPUT_LANGUAGE_VALIDATION_VERSION = 'screen_info_and_purpose'
-PIPELINE_VERSION = 'ACE-curator'
+PIPELINE_VERSION = 'TELL-Curator'
 STRICT_MARKER_RE = re.compile('action[ _-]?scope|当前动作区域|当前操作区域|操作区域|(?:highlighted|marked|outlined) (?:by|with|in) (?:a |the )?blue (?:bounding )?(?:box|boundary|border|rectangle)|被蓝色?(?:框|边界|矩形)(?:标出|框选|高亮)|蓝框(?:标出|框选|高亮)|(?:artificial|synthetic) (?:blue|red)|人工(?:蓝框|红点|轨迹)', re.I)
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -64,7 +64,7 @@ def image_data_url(path: Path, max_side: int, quality: int) -> str:
     return 'data:image/jpeg;base64,' + base64.b64encode(output.getvalue()).decode('ascii')
 
 def prompt_version(visual_cue, action_kind=None):
-    return 'ACE-curator-' + str(action_kind or 'point') + '-' + visual_cue
+    return 'TELL-Curator-' + str(action_kind or 'point') + '-' + visual_cue
 
 def routed_visual_cue(row: dict[str, Any], default_visual_cue: str, type_visual_cue: str | None) -> str:
     action_kind = str(action_of(row).get('kind') or '').lower()
@@ -218,8 +218,8 @@ def system_prompt(language: str, visual_cue: str, action: dict[str, Any] | None=
     prompt = '\n'.join((line for line in prompt.splitlines() if 'current_page' not in line and 'action_relevant_screen_info' not in line))
     prompt = prompt.replace('四个字段', '两个动作字段').replace('None of the four fields', 'Neither action field')
     if language == 'zh':
-        return prompt + '\n本次是 ACE-curator 动作字段隔离通道。只返回顶层 action_ui_target 和 action_purpose 两个字段；不得返回 screen_description 或任何屏幕字段。'
-    return prompt + "\nThis is ACE-curator's action-field isolation pass. Return only the two top-level fields action_ui_target and action_purpose; do not return screen_description or any screen field."
+        return prompt + '\n本次是 TELL-Curator 动作字段隔离通道。只返回顶层 action_ui_target 和 action_purpose 两个字段；不得返回 screen_description 或任何屏幕字段。'
+    return prompt + "\nThis is TELL-Curator's action-field isolation pass. Return only the two top-level fields action_ui_target and action_purpose; do not return screen_description or any screen field."
 
 def evidence(row: dict[str, Any], action: dict[str, Any], bbox: list[int] | None=None, include_numeric_scope: bool=False) -> dict[str, Any]:
     result = {'context': row.get('input', {}).get('context') or {}, 'action': action}
@@ -334,7 +334,7 @@ def request_one(row: dict[str, Any], *, variant: str, bbox: list[int] | None, ap
                 parsed['action_purpose'] = normalized_purpose
             validate_output_language(parsed, language, field_mode)
             validate_no_marker_pollution(parsed, field_mode)
-            return {'id': row['id'], 'variant': variant, 'request_fingerprint': fingerprint(row, variant, bbox, visual_cue, model, field_mode), 'model': model, 'prompt_version': ('ACE-curator-screen' if field_mode == 'screen_only' else prompt_version(visual_cue, str(action.get('kind') or ''))) + f'_{field_mode}' + '', 'field_mode': field_mode, 'language': language, 'action_type': str(action.get('kind') or ''), 'image_mode': image_mode, 'image': str(primary), 'image_after': str(secondary) if secondary else None, 'action_bbox_1000': bbox, 'visual_cue': visual_cue, 'output_language_validation': OUTPUT_LANGUAGE_VALIDATION_VERSION, 'swipe_direction_normalization_version': NORMALIZATION_VERSION if action.get('kind') == 'scroll' else None, 'swipe_direction_normalization': swipe_normalization, 'semantic_crop_bbox_1000': semantic_crop_box, 'semantic_visual_route': 'type_post_single_full_actionscope' if action.get('kind') == 'type' and visual_cue == 'actionscope_visual' else 'default', 'output': parsed, 'raw_response': raw, 'usage': envelope.get('usage') or {}, 'attempt': attempt, 'elapsed_seconds': round(time.perf_counter() - started, 3)}
+            return {'id': row['id'], 'variant': variant, 'request_fingerprint': fingerprint(row, variant, bbox, visual_cue, model, field_mode), 'model': model, 'prompt_version': ('TELL-Curator-screen' if field_mode == 'screen_only' else prompt_version(visual_cue, str(action.get('kind') or ''))) + f'_{field_mode}' + '', 'field_mode': field_mode, 'language': language, 'action_type': str(action.get('kind') or ''), 'image_mode': image_mode, 'image': str(primary), 'image_after': str(secondary) if secondary else None, 'action_bbox_1000': bbox, 'visual_cue': visual_cue, 'output_language_validation': OUTPUT_LANGUAGE_VALIDATION_VERSION, 'swipe_direction_normalization_version': NORMALIZATION_VERSION if action.get('kind') == 'scroll' else None, 'swipe_direction_normalization': swipe_normalization, 'semantic_crop_bbox_1000': semantic_crop_box, 'semantic_visual_route': 'type_post_single_full_actionscope' if action.get('kind') == 'type' and visual_cue == 'actionscope_visual' else 'default', 'output': parsed, 'raw_response': raw, 'usage': envelope.get('usage') or {}, 'attempt': attempt, 'elapsed_seconds': round(time.perf_counter() - started, 3)}
         except (requests.RequestException, KeyError, IndexError) as exc:
             last_transport_error = f'{type(exc).__name__}: {exc}'
             if attempt < retries:
@@ -347,7 +347,7 @@ def request_one(row: dict[str, Any], *, variant: str, bbox: list[int] | None, ap
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--field-mode', choices=('screen_only', 'action_only'), required=True, help='ACE-curator requires separate screen and action passes.')
+    parser.add_argument('--field-mode', choices=('screen_only', 'action_only'), required=True, help='TELL-Curator requires separate screen and action passes.')
     parser.add_argument('--input-jsonl', type=Path, required=True)
     parser.add_argument('--bbox-jsonl', type=Path)
     parser.add_argument('--output-jsonl', type=Path, required=True)

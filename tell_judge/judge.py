@@ -216,9 +216,9 @@ def main():
     parser.add_argument('--input', type=Path, default=Path(__file__).with_name('examples.jsonl'))
     parser.add_argument('--output', type=Path, default=Path('judgments.jsonl'))
     parser.add_argument('--api-url', default=os.environ.get('JUDGE_API_URL'))
-    parser.add_argument('--text-model', default='deepseek-v4-flash-0731')
-    parser.add_argument('--target-visual-model', default='qwen3.5-plus')
-    parser.add_argument('--joint-visual-model', default='qwen3.7-plus')
+    parser.add_argument('--text-model', required=True)
+    parser.add_argument('--target-visual-model', required=True)
+    parser.add_argument('--joint-visual-model', required=True)
     parser.add_argument('--batch-size', type=int, choices=range(1, 11), default=10)
     parser.add_argument('--workers', type=int, default=8)
     parser.add_argument('--timeout', type=int, default=180)
@@ -242,14 +242,18 @@ def main():
     for group in ('point', 'swipe'):
         indexes = [i for i, row in enumerate(rows) if row['action']['type'] in (('click', 'long_press') if group == 'point' else ('swipe',))]
         target.update(evaluate(rows, indexes, 'stage1_' + group, args))
-    indexes = [i for i, row in enumerate(rows) if row['action']['type'] == 'type' or aggregate(target[i]) is True]
-    joint = evaluate(rows, indexes, 'stage2_joint', args)
+    joint = evaluate(rows, range(len(rows)), 'stage2_joint', args)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open('x', encoding='utf-8') as stream:
         for i, row in enumerate(rows):
             t = aggregate(target[i]) if i in target else None
             j = aggregate(joint[i]) if i in joint else None
-            correct = j if row['action']['type'] == 'type' or t is True else t
+            if row['action']['type'] == 'type':
+                correct = j
+            elif t is False or j is False:
+                correct = False
+            else:
+                correct = None if t is None or j is None else True
             result = {'id': row['id'], 'target': target.get(i), 'joint': joint.get(i),
                       'target_correct': t, 'joint_correct': j, 'correct': correct,
                       'status': 'pending' if correct is None else 'correct' if correct else 'incorrect'}

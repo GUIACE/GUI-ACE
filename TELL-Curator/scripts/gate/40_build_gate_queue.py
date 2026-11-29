@@ -1,4 +1,5 @@
 from __future__ import annotations
+import math
 AMBIGUOUS_CONTAINER_TYPES = {'picker_or_carousel', 'slider_or_scrubber', 'map_or_canvas', 'other_scroll_surface'}
 AMBIGUOUS_RECEIVER_SCOPES = {'local_horizontal_strip', 'picker_column', 'continuous_control'}
 
@@ -29,9 +30,12 @@ def low_confidence(row: dict[str, Any] | None) -> bool:
     if str(row.get('receiver_scope') or '') == 'unknown':
         return True
     value = row.get('confidence')
-    if isinstance(value, (int, float)) and float(value) < 0.8:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1 or not math.isfinite(value):
         return True
-    return bool(row.get('low_confidence'))
+    flag = row.get('low_confidence')
+    if not isinstance(flag, bool):
+        return True
+    return value < 0.8 or flag
 
 def swipe_risk_reasons(stage1: dict[str, Any] | None, stage2: dict[str, Any] | None) -> list[str]:
     reasons: list[str] = []

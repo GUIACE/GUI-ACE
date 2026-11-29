@@ -1,13 +1,13 @@
-# KnowUScreen for ACE
+# KnowUScreen for TELL
 
-A phone interaction viewer for **ACE**: live screen preview, the input snapshot,
+A phone interaction viewer for **TELL**: live screen preview, the input snapshot,
 action/bbox overlays, four parsed output fields, history, and model inference
-time. The web UI is English; ACE answers can be Chinese or English.
-This project uses the ACE compact question/answer protocol, not a generic model
-interface. Supply your own ACE checkpoint; weights and adapters are not included.
+time. The web UI is English; TELL answers can be Chinese or English.
+This project uses the TELL compact question/answer protocol, not a generic model
+interface. Supply your own TELL checkpoint; weights and adapters are not included.
 
 **System-action recognition currently supports the existing vivo gesture-navigation
-setup only.** It is rule-based, not an OS-reported semantic action and not an ACE
+setup only.** It is rule-based, not an OS-reported semantic action and not a TELL
 prediction. Other phone systems need their own adaptations, even if their video
 stream and ordinary touches can already be read.
 
@@ -31,7 +31,7 @@ detects the installed scrcpy server and version. For custom installations set
 `SCRCPY_SERVER_JAR` and `SCRCPY_SERVER_VERSION` to matching values.
 The reference scrcpy version is 3.3.4.
 
-### ACE Service
+### TELL Service
 
 On the GPU computer, in this source directory:
 
@@ -39,16 +39,16 @@ On the GPU computer, in this source directory:
 python3 -m venv .model-venv
 source .model-venv/bin/activate
 python -m pip install -r requirements-model.txt
-export ACE_MODEL_PATH=/path/to/your/ACE-checkpoint
-export ACE_DEVICE=cuda
-python -m uvicorn ace_service:app --host 127.0.0.1 --port 8012
+export TELL_MODEL_PATH=./models/TELL
+export TELL_DEVICE=cuda
+python -m uvicorn tell_service:app --host 127.0.0.1 --port 8012
 ```
 
-Use a merged ACE checkpoint, or its matching base checkpoint plus
-`ACE_ADAPTER_DIR=/path/to/your/ACE-adapter`. No adapter is needed for merged weights.
-Without `ACE_MODEL_PATH`, the service looks in `models/ACE`; it does not silently
+Use a merged TELL checkpoint, or its matching base checkpoint plus
+`TELL_ADAPTER_DIR=./adapters/TELL`. No adapter is needed for merged weights.
+Without `TELL_MODEL_PATH`, the service looks in `models/TELL`; it does not silently
 download another model. Loading is lazy, so the first request also loads weights.
-`ACE_DEVICE=auto` selects CUDA, MPS, or CPU; CPU inference is much slower.
+`TELL_DEVICE=auto` selects CUDA, MPS, or CPU; CPU inference is much slower.
 Install a matching PyTorch/torchvision CUDA build if your GPU needs a different wheel.
 
 For a remote GPU, run this on the phone-connected computer:
@@ -63,7 +63,7 @@ In another terminal on the phone-connected computer:
 
 ```sh
 source .venv/bin/activate
-export ACE_GENERATE_URL=http://127.0.0.1:8012/generate
+export TELL_GENERATE_URL=http://127.0.0.1:8012/generate
 python -m uvicorn real_phone_bridge:app --host 127.0.0.1 --port 8020
 ```
 
@@ -81,7 +81,7 @@ or the SSH tunnel with Ctrl+C.
 
 **Capture is continuous. A touch does not start a new screenshot command.**
 The bridge selects images from a video-frame cache; touch detection and visual
-change detection determine whether a selected image is sent to ACE.
+change detection determine whether a selected image is sent to TELL.
 
 ```text
 Android display
@@ -91,7 +91,7 @@ Android display
   -> Python encodes JPEG frames
   -> bounded in-memory frame cache
        |-> browser Live Screen (MJPEG)
-       |-> per-action input snapshot -> ACE
+       |-> per-action input snapshot -> TELL
 ```
 
 The image comes from the phone display, not from a Mac screenshot, the native
@@ -115,10 +115,10 @@ fresh visual frames.
 1. **Read the touch.** `adb shell getevent -lt` provides touch down, movement,
    and release events. The bridge groups them into click, long-press, or scroll.
    Drag/swipe gestures are represented as `scroll`.
-2. **Select the pre-action image A.** When the gesture is completed, the bridge
-   looks back in the frame cache using the recorded touch-start time, selecting
-   the latest entry at or before that time. It retains A with this action, so
-   waiting for the model does not normally replace A with a later screen.
+2. **Select the pre-action image A.** At touch start, the bridge retains the
+   latest cached frame at or before that time, the current app, and available
+   previous-step context. If no frame is available, it checks the cache again
+   when the gesture ends. These inputs stay with the queued action.
 3. **Check for a changed image B.** Compare A against buffered/new frames whose
    timestamps fall between release and release + **0.6 seconds**. The first
    qualifying change makes the action ready for inference immediately; there
@@ -127,7 +127,7 @@ fresh visual frames.
    `skipped` and release its retained input image. Otherwise retain A and queue
    the action. A serial worker takes the oldest ready action, using its stored
    image and action coordinates.
-5. **Send A, not B.** B is evidence that the screen changed. **ACE receives the
+5. **Send A, not B.** B is evidence that the screen changed. **TELL receives the
    pre-action image A** plus the action query, so it can explain the element the
    user acted on. Input Snapshot displays that same A, optionally annotated.
 
@@ -172,11 +172,11 @@ can pass it; a real change too small or too late can be missed.
 Typing has a different selection rule. The bridge polls Android keyboard state,
 keeps a baseline when the keyboard becomes visible, and updates the most recent
 frame observed while it remains visible. Individual touches inside the keyboard
-do not each trigger ACE. When it closes, the bridge compares that last
+do not each trigger TELL. When it closes, the bridge compares that last
 keyboard-visible frame with the baseline using the **global** change score.
 If it passes, **that last keyboard-visible frame** is sent for a single TYPE
 action, not the post-hide page or the ordinary touch-start frame.
-ACE reads the entered text from the image; ADB does not supply the typed string.
+TELL reads the entered text from the image; ADB does not supply the typed string.
 
 Touches outside the keyboard remain ordinary actions. If such a touch closes
 the keyboard within the current 1.5-second association window, the extra TYPE
@@ -208,7 +208,7 @@ and bottom 1.5%; minimum inward travel is 4% of width and minimum upward travel
 is 3.5% of height. These values are heuristics, not universal Android definitions.
 
 When a rule matches, the action explanation comes from local rules in the selected
-answer language. ACE is still called for **screen description only**; it is not
+answer language. TELL is still called for **screen description only**; it is not
 asked to predict that system action. The normal visual change gate still applies.
 
 To adapt another system, inspect its actual gestures and update
@@ -219,7 +219,7 @@ rules, not just these numbers. Also verify `PhoneTouchListener._detect_device`,
 `_norm_point`, and `read_ime_state` for that phone's touch axes, orientation,
 navigation mode, and keyboard visibility/bounds before claiming support.
 
-## ACE Input And Output
+## TELL Input And Output
 
 The request contains one unannotated image and compact JSON
 (question strings abbreviated below):
@@ -243,8 +243,8 @@ Missing timing is shown as `N/A`.
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
-| `ACE_MODEL_PATH` | `models/ACE` | Local ACE checkpoint directory |
-| `ACE_GENERATE_URL` | `http://127.0.0.1:8012/generate` | Model endpoint used by the phone bridge |
+| `TELL_MODEL_PATH` | `models/TELL` | Local TELL checkpoint directory |
+| `TELL_GENERATE_URL` | `http://127.0.0.1:8012/generate` | Model endpoint used by the phone bridge |
 | `ADB_SERIAL` | auto | Required when multiple phones are attached |
 | `PHONE_BRIDGE_OUTPUT_LANGUAGE` | `Chinese` | Initial answer language |
 | `PHONE_BRIDGE_MAX_SIZE` | `0` | Original capture resolution; otherwise longest dimension |
@@ -255,8 +255,8 @@ Missing timing is shown as `N/A`.
 | `PHONE_BRIDGE_DIFF_NOISE_FLOOR` | `0.05` | Minimum effective threshold |
 | `PHONE_BRIDGE_DIFF_LOCAL_WEIGHT` | `0.75` | Touch-region weight |
 | `PHONE_BRIDGE_MODEL_HISTORY` | `20` | Maximum completed history records |
-| `PHONE_BRIDGE_PACKAGE_APP_MAP` | unset | Optional package-to-app-name JSON object |
-| `ACE_REQUEST_LOG` | disabled | Optional request/response JSONL path |
+| `PHONE_BRIDGE_PACKAGE_APP_MAP` | unset | Path to an optional package-to-app-name JSON file |
+| `TELL_REQUEST_LOG` | disabled | Optional request/response JSONL path |
 
 ## Limits And Privacy
 
@@ -267,10 +267,9 @@ long inference times, or reconnects can lose records. The browser preview is
 MJPEG, not native WebRTC video.
 
 Keep both services on loopback: they have no authentication. Use an SSH tunnel
-for a remote GPU. Screenshots and prompts go to the configured ACE service.
+for a remote GPU. Screenshots and prompts go to the configured TELL service.
 Request logging is disabled by default; enabled logs may contain user input.
-Load only trusted model code. The source package contains no device inventory,
-screenshots, logs, credentials, weights, or machine-specific configuration.
+Load only trusted model code.
 
 ## License
 

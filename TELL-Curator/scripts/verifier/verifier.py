@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from io import BytesIO
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 import requests
 from PIL import Image, ImageDraw
 from PIL import Image
@@ -116,7 +116,7 @@ def parse_response(text: str) -> dict[str, Any]:
         raise ValueError('independent_receiver and reason are required')
     return {'independent_receiver': receiver, 'independent_function': function, 'receiver_matches_action': bool(payload.get('receiver_matches_action')), 'target_purpose_consistent': bool(payload.get('target_purpose_consistent')), 'decision': decision, 'confidence': confidence, 'risk_tags': tags, 'reason': reason}
 ENDPOINT = os.getenv('TEACHER_API_BASE_URL', '').rstrip('/') + '/chat/completions'
-MODEL = 'qwen3.5-plus-2026-04-20'
+MODEL = os.environ['VERIFIER_MODEL']
 
 def parse_json(text: str) -> dict[str, Any]:
     cleaned = re.sub('^```(?:json)?\\s*|\\s*```$', '', str(text or '').strip(), flags=re.I)
@@ -125,7 +125,7 @@ def parse_json(text: str) -> dict[str, Any]:
         raise ValueError('response must be a JSON object')
     return payload
 
-def call_api(content: list[dict[str, Any]], system: str, api_key: str, timeout: int) -> tuple[dict[str, Any], str, dict[str, Any], int]:
+def call_api(content: list[dict[str, Any]], system: str, api_key: str, timeout: int, validate: Callable[[dict[str, Any]], dict[str, Any]]) -> tuple[dict[str, Any], str, dict[str, Any], int]:
     last_error = ''
     for attempt in range(1, 5):
         try:
@@ -135,7 +135,7 @@ def call_api(content: list[dict[str, Any]], system: str, api_key: str, timeout: 
             response.raise_for_status()
             envelope = response.json()
             raw = str(envelope['choices'][0]['message'].get('content') or '')
-            return (parse_json(raw), raw, envelope.get('usage') or {}, attempt)
+            return (validate(parse_json(raw)), raw, envelope.get('usage') or {}, attempt)
         except Exception as exc:
             last_error = f'{type(exc).__name__}: {exc}'
             if attempt < 4:
@@ -170,13 +170,11 @@ def request_one(row: dict[str, Any], api_key: str, timeout: int) -> dict[str, An
     if has_after:
         extraction_content.append({'type': 'image_url', 'image_url': {'url': image_url(Image.open(after_path).convert('RGB'))}})
     try:
-        extracted_payload, extracted_raw, usage1, attempt1 = call_api(extraction_content, 'You identify the exact GUI action receiver without seeing any candidate annotation. Return strict JSON only.', api_key, timeout)
-        extraction = validate_extraction(extracted_payload)
+        extraction, extracted_raw, usage1, attempt1 = call_api(extraction_content, 'You identify the exact GUI action receiver without seeing any candidate annotation. Return strict JSON only.', api_key, timeout, validate_extraction)
         verification_content: list[dict[str, Any]] = [{'type': 'text', 'text': verification_prompt(row, extraction, has_after)}, {'type': 'image_url', 'image_url': {'url': image_url(action_image(primary, row['action']))}}, {'type': 'image_url', 'image_url': {'url': image_url(bbox_image(primary, bbox))}}, {'type': 'image_url', 'image_url': {'url': image_url(crop_image(primary, bbox))}}]
         if has_after:
             verification_content.append({'type': 'image_url', 'image_url': {'url': image_url(Image.open(after_path).convert('RGB'))}})
-        verified_payload, verified_raw, usage2, attempt2 = call_api(verification_content, 'You conservatively compare a candidate against an independent candidate-blind GUI finding. Return strict JSON only.', api_key, timeout)
-        verified = parse_response(json.dumps(verified_payload, ensure_ascii=False))
+        verified, verified_raw, usage2, attempt2 = call_api(verification_content, 'You conservatively compare a candidate against an independent candidate-blind GUI finding. Return strict JSON only.', api_key, timeout, lambda payload: parse_response(json.dumps(payload, ensure_ascii=False)))
         prompt_tokens = int(usage1.get('prompt_tokens') or 0) + int(usage2.get('prompt_tokens') or 0)
         completion_tokens = int(usage1.get('completion_tokens') or 0) + int(usage2.get('completion_tokens') or 0)
         return {'id': identifier, **verified, 'candidate_blind_extraction': extraction, 'candidate_blind_raw_response': extracted_raw, 'verification_raw_response': verified_raw, 'model': MODEL, 'prompt_version': PROMPT_VERSION, 'attempts': {'candidate_blind': attempt1, 'verification': attempt2}, 'usage': {'prompt_tokens': prompt_tokens, 'completion_tokens': completion_tokens, 'total_tokens': int(usage1.get('total_tokens') or 0) + int(usage2.get('total_tokens') or 0), 'pass1': usage1, 'pass2': usage2}, 'elapsed_seconds': round(time.perf_counter() - started, 3)}
@@ -242,6 +240,6 @@ def verification_prompt(row: dict[str, Any], extraction: dict[str, Any], has_aft
     candidate = {'bbox_1000': row['bbox_1000'], 'action_ui_target': row['action_ui_target'], 'action_purpose': row['action_purpose']}
     after_line = '4. Actual after-action screenshot.' if has_after else 'No after-action screenshot is available.'
     return f"""Decide whether a mobile-GUI action annotation is safe to accept automatically.\n\nA separate candidate-blind pass inspected the action before seeing the candidate:\n{json.dumps(extraction, ensure_ascii=False)}\n\nCandidate to verify:\n{json.dumps(candidate, ensure_ascii=False)}\n\nAction:\n{json.dumps(action, ensure_ascii=False)}\n\nEvidence order:\n1. Full before-action screenshot with the action marker.\n2. Full before-action screenshot with the proposed bbox in blue.\n3. Adaptive before-action crop with the same blue bbox.\n{after_line}\n\nCompare target and purpose jointly against the candidate-blind finding and images. Do not silently revise the independent finding merely to agree with the candidate.\n{action_rule}\n\nUse review when any of these holds:\n- Candidate names a parent, sibling, repeated neighbor, background element, or passive child different from the independently found receiver.\n- The bbox absorbs several functions and the candidate does not match the exact action receiver.\n- Candidate function conflicts with the actual after-state, including open/close, archive/move, select/deselect, earlier/later, or navigation/search.\n- The point is on an overlay backdrop but the candidate names underlying content.\n- Candidate-blind confidence is low, or a material conflict remains unresolved.\n\nParaphrases are acceptable only when they preserve the same receiver and compatible function. Return JSON only:\n{{"independent_receiver":"receiver retained from blind pass","independent_function":"function retained from blind pass","receiver_matches_action":true,"target_purpose_consistent":true,"decision":"accept|review","confidence":"high|medium|low","risk_tags":["one or more allowed tags"],"reason":"brief comparison"}}\n\nAllowed risk_tags: {', '.join(sorted(VALID_RISKS))}. Use ["none"] only when no risk applies."""
-PROMPT_VERSION = 'ACE-curator-verifier'
+PROMPT_VERSION = 'TELL-Curator-verifier'
 if __name__ == '__main__':
     main()

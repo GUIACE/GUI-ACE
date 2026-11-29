@@ -1,10 +1,11 @@
 from __future__ import annotations
 import argparse
+import os
 import hashlib
 import json
 from pathlib import Path
 from typing import Any
-REVISION = 'fb2dfc9ecd8f940173067fda658c056476952ed5'
+REVISION = os.environ['GROUNDING_MODEL_REVISION']
 POINT_KINDS = {'click', 'long_press', 'double_click'}
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -60,13 +61,13 @@ def main() -> None:
             continue
         query = f'Please complete the following task:\n{target} {purpose}'
         fingerprint = hashlib.sha256(json.dumps({'id': identifier, 'image': image, 'query': query, 'revision': REVISION}, ensure_ascii=False, sort_keys=True).encode('utf-8')).hexdigest()
-        runnable.append({'sample_id': identifier, 'image': image, 'grounding_query': query, 'action_ui_target': target, 'action_purpose': purpose, 'action_bbox_1000': bbox, 'coordinate_leakage': False, 'bbox_leakage': False, 'required_grounder': 'POINTS-GUI-G', 'required_grounder_revision': REVISION, 'request_fingerprint': fingerprint})
+        runnable.append({'sample_id': identifier, 'image': image, 'grounding_query': query, 'action_ui_target': target, 'action_purpose': purpose, 'action_bbox_1000': bbox, 'coordinate_leakage': False, 'bbox_leakage': False, 'required_grounder': os.environ['GROUNDING_MODEL_NAME'], 'required_grounder_revision': REVISION, 'request_fingerprint': fingerprint})
     runnable.sort(key=lambda row: str(row['sample_id']))
     write_jsonl(args.output_dir / 'manifest.jsonl', runnable)
     for shard in range(args.shards):
         write_jsonl(args.output_dir / f'manifest.shard{shard:03d}.jsonl', runnable[shard::args.shards])
     write_jsonl(args.output_dir / 'precheck_rejected.jsonl', rejected)
-    report = {'status': 'pass' if not rejected else 'incomplete', 'manifest_rows': len(runnable), 'precheck_rejected_rows': len(rejected), 'shards': [len(runnable[shard::args.shards]) for shard in range(args.shards)], 'grounder_visible_fields': ['image', 'grounding_query'], 'coordinate_leakage': False, 'bbox_leakage': False, 'grounder': 'POINTS-GUI-G', 'grounder_revision': REVISION}
+    report = {'status': 'pass' if not rejected else 'incomplete', 'manifest_rows': len(runnable), 'precheck_rejected_rows': len(rejected), 'shards': [len(runnable[shard::args.shards]) for shard in range(args.shards)], 'grounder_visible_fields': ['image', 'grounding_query'], 'coordinate_leakage': False, 'bbox_leakage': False, 'grounder': os.environ['GROUNDING_MODEL_NAME'], 'grounder_revision': REVISION}
     (args.output_dir / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(report, ensure_ascii=False, indent=2))
 if __name__ == '__main__':

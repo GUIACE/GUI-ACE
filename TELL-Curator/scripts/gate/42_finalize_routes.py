@@ -20,7 +20,7 @@ def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
 def with_route(row: dict[str, Any], route: str, detail: dict[str, Any]) -> dict[str, Any]:
     result = dict(row)
     metadata = dict(result.get('metadata') or {})
-    metadata['ace_curator_gate'] = {'route': route, **detail}
+    metadata['tell_curator_gate'] = {'route': route, **detail}
     result['metadata'] = metadata
     return result
 

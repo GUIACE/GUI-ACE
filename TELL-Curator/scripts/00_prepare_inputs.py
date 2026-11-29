@@ -102,7 +102,7 @@ def main() -> None:
     write_jsonl(args.output_dir / 'point_bbox_input.jsonl', point_rows)
     write_jsonl(args.output_dir / 'type_swipe_bbox_input.jsonl', type_swipe_rows)
     write_jsonl(args.output_dir / 'manual_review.jsonl', manual)
-    report = {'status': 'pass' if not manual else 'incomplete', 'input_rows': len(seen) + len(manual), 'prepared_rows': len(prepared), 'point_rows': len(point_rows), 'type_swipe_rows': len(type_swipe_rows), 'manual_review_rows': len(manual), 'actions': dict(Counter((canonical_action(row).get('kind') for row in prepared))), 'coordinate_system': 'normalized_0_1000_xy_origin_top_left'}
+    report = {'status': 'pass' if not manual else 'incomplete', 'input_rows': len(prepared) + len(manual), 'prepared_rows': len(prepared), 'point_rows': len(point_rows), 'type_swipe_rows': len(type_swipe_rows), 'manual_review_rows': len(manual), 'actions': dict(Counter((canonical_action(row).get('kind') for row in prepared))), 'coordinate_system': 'normalized_0_1000_xy_origin_top_left'}
     (args.output_dir / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps(report, ensure_ascii=False, indent=2))
 if __name__ == '__main__':

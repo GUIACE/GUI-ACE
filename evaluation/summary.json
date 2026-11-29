@@ -1,0 +1,12 @@
+{
+  "TELL-1.3B": {
+    "samples": 1666,
+    "correct": 1541,
+    "accuracy": 0.924969987995198
+  },
+  "TELL-8B": {
+    "samples": 1666,
+    "correct": 1575,
+    "accuracy": 0.9453781512605042
+  }
+}

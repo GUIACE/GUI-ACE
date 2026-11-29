@@ -25,7 +25,7 @@ def physical_direction(action: dict[str, Any]) -> str:
     dx, dy = (ex - sx, ey - sy)
     if dx == 0 and dy == 0:
         raise ValueError('SWIPE start and end points are identical')
-    if abs(dx) > abs(dy):
+    if abs(dx) > 1.4 * abs(dy):
         return 'rightward' if dx > 0 else 'leftward'
     return 'downward' if dy > 0 else 'upward'
 
